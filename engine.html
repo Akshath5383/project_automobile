@@ -1,0 +1,910 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>X-8 Engine — Mechanical Assembly Simulator</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #090e1a;
+      color: #e2e8f0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .header {
+      position: fixed;
+      top: 16px;
+      left: 20px;
+      pointer-events: none;
+      z-index: 10;
+    }
+    .eyebrow {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      color: #38bdf8;
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+    .title {
+      font-size: 20px;
+      font-weight: 600;
+      color: #f8fafc;
+    }
+    .title span { color: #94a3b8; font-weight: 400; }
+
+    .panel {
+      position: fixed;
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      backdrop-filter: blur(10px);
+      border-radius: 10px;
+      padding: 14px 16px;
+      width: 290px;
+      z-index: 10;
+    }
+    .panel-title {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      color: #94a3b8;
+      text-transform: uppercase;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.15);
+      padding-bottom: 7px;
+      margin-bottom: 12px;
+    }
+    #controls-panel { top: 76px; left: 20px; }
+    #telemetry-panel { top: 325px; left: 20px; }
+    #legend-panel { bottom: 20px; right: 20px; width: 254px; }
+
+    .control-group { margin-bottom: 12px; }
+    .control-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12.5px;
+      margin-bottom: 5px;
+    }
+    .badge {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px;
+      background: rgba(56, 189, 248, 0.15);
+      color: #38bdf8;
+      padding: 2px 7px;
+      border-radius: 4px;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: #38bdf8;
+      cursor: pointer;
+    }
+    .btn-row { display: flex; gap: 8px; margin-top: 8px; }
+    button {
+      flex: 1;
+      padding: 7px 9px;
+      border-radius: 6px;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      background: #0284c7;
+      color: #fff;
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+    }
+    button.secondary {
+      background: rgba(30, 41, 59, 0.9);
+      color: #cbd5e1;
+      border-color: rgba(148, 163, 184, 0.25);
+    }
+    button.active-tab {
+      background: #0284c7;
+      color: #fff;
+      border-color: #38bdf8;
+    }
+    button:hover { filter: brightness(1.12); }
+
+    .cyl-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 5px;
+      margin-bottom: 10px;
+    }
+    .cyl-tab {
+      padding: 5px 4px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      text-align: center;
+      border-radius: 5px;
+    }
+    .stroke-pill {
+      display: block;
+      text-align: center;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-weight: 700;
+      font-size: 12.5px;
+      padding: 7px;
+      border-radius: 6px;
+      margin-bottom: 10px;
+      background: rgba(56, 189, 248, 0.15);
+      color: #38bdf8;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+    }
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      padding: 4.5px 0;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+    }
+    .stat-row:last-child { border-bottom: none; }
+    .stat-val {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: #f8fafc;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      margin-bottom: 6px;
+      color: #cbd5e1;
+    }
+    .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+
+    .hint {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      color: #64748b;
+      pointer-events: none;
+      z-index: 10;
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div class="header">
+    <div class="eyebrow">CONCEPT X-8 · FOUR CYLINDER BANKS · SHARED CRANKSHAFT</div>
+    <div class="title">X-8 Engine <span>· twin-V banks, turbo plumbing &amp; liquid cooling</span></div>
+  </div>
+
+  <div class="panel" id="controls-panel">
+    <div class="panel-title">Process Controls</div>
+    <div class="control-group">
+      <div class="control-header">
+        <span>Engine Speed (RPM)</span>
+        <span class="badge" id="rpm-val">1200 RPM</span>
+      </div>
+      <input type="range" id="rpm-slider" min="100" max="4000" step="50" value="1200" />
+    </div>
+    <div class="control-group">
+      <div class="control-header">
+        <span>Block &amp; Liner Opacity</span>
+        <span class="badge" id="opacity-val">28%</span>
+      </div>
+      <input type="range" id="opacity-slider" min="0.05" max="0.85" step="0.05" value="0.28" />
+    </div>
+    <div class="btn-row">
+      <button id="toggle-btn">II PAUSE</button>
+      <button class="secondary" id="reset-btn">RESET VIEW</button>
+    </div>
+  </div>
+
+  <div class="panel" id="telemetry-panel">
+    <div class="panel-title">Cylinder Telemetry</div>
+    <div class="cyl-tabs" id="cyl-tabs">
+      <button class="cyl-tab active-tab" data-cyl="0">CYL 1</button>
+      <button class="cyl-tab secondary" data-cyl="1">CYL 2</button>
+      <button class="cyl-tab secondary" data-cyl="2">CYL 3</button>
+      <button class="cyl-tab secondary" data-cyl="3">CYL 4</button>
+      <button class="cyl-tab secondary" data-cyl="4">CYL 5</button>
+      <button class="cyl-tab secondary" data-cyl="5">CYL 6</button>
+      <button class="cyl-tab secondary" data-cyl="6">CYL 7</button>
+      <button class="cyl-tab secondary" data-cyl="7">CYL 8</button>
+    </div>
+    <div class="stroke-pill" id="stroke-name">1. INTAKE STROKE</div>
+    <div class="stat-row"><span>Bank / Cylinder</span><span class="stat-val" id="bank-val">Bank A · CYL 1</span></div>
+    <div class="stat-row"><span>Cycle Angle</span><span class="stat-val" id="angle-val">0°</span></div>
+    <div class="stat-row"><span>Piston Position</span><span class="stat-val" id="pos-val">100% (TDC)</span></div>
+    <div class="stat-row"><span>Intake / Exhaust</span><span class="stat-val" id="valves-val">OPEN / CLOSED</span></div>
+  </div>
+
+  <div class="panel" id="legend-panel">
+    <div class="panel-title">Chamber States</div>
+    <div class="legend-item"><span class="dot" style="background:#38bdf8"></span>Intake (Air + Fuel)</div>
+    <div class="legend-item"><span class="dot" style="background:#f59e0b"></span>Compression (Heating)</div>
+    <div class="legend-item"><span class="dot" style="background:#ef4444"></span>Power (Combustion)</div>
+    <div class="legend-item"><span class="dot" style="background:#94a3b8"></span>Exhaust (Spent Gas)</div>
+    <div class="legend-item"><span class="dot" style="background:#22a6a1"></span>Coolant circuit</div>
+    <div class="legend-item"><span class="dot" style="background:#8b5e3c"></span>Exhaust manifold / turbo</div>
+    <div class="legend-item"><span class="dot" style="background:#17212b"></span>Charge / coolant hoses</div>
+  </div>
+
+  <div class="hint">DRAG TO ORBIT · SCROLL TO ZOOM · RIGHT-DRAG TO PAN</div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x090e1a);
+    scene.fog = new THREE.FogExp2(0x090e1a, 0.018);
+
+    const width = window.innerWidth || 1280;
+    const height = window.innerHeight || 720;
+
+    const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 160);
+    const defaultCamPos = new THREE.Vector3(14, 11, 19);
+    camera.position.copy(defaultCamPos);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(width, height);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.1;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.target.set(0, 0.6, 0);
+    controls.update();
+
+    // Lighting setup for metallic & machined surfaces
+    scene.add(new THREE.AmbientLight(0xdbeafe, 0.65));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.9);
+    keyLight.position.set(11, 18, 14);
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.85);
+    rimLight.position.set(-12, 8, -10);
+    scene.add(rimLight);
+
+    const warmFill = new THREE.PointLight(0xfbbf24, 0.7, 25);
+    warmFill.position.set(0, -1.5, 4);
+    scene.add(warmFill);
+
+    const grid = new THREE.GridHelper(32, 32, 0x1e293b, 0x162032);
+    grid.position.y = -3.15;
+    scene.add(grid);
+
+    // Conceptual X-8: four 90-degree banks with two cylinders per bank.
+    const crankRadius = 0.85;
+    const conRodLength = 2.85;
+    const cylRadius = 0.56;
+    const pistonHeight = 1.0;
+    const cylHeight = 3.1;
+    const tdcHeadY = crankRadius + conRodLength + (pistonHeight / 2) + 0.42;
+
+    const bankAngles = [45, 135, 225, 315].map((angle) => THREE.MathUtils.degToRad(angle));
+    const bankNames = ['Bank A', 'Bank B', 'Bank C', 'Bank D'];
+    const cylinderStations = [-0.82, 0.82];
+    const phaseOffsets = [0, 450, 270, 630, 90, 360, 540, 180];
+    const cylinderConfigs = [];
+    bankAngles.forEach((bankAngle, bankIdx) => {
+      cylinderStations.forEach((z, stationIdx) => {
+        const id = bankIdx * 2 + stationIdx;
+        cylinderConfigs.push({
+          id,
+          name: `CYL ${id + 1}`,
+          bank: bankNames[bankIdx],
+          bankAngle,
+          z,
+          phaseOffsetDeg: phaseOffsets[id]
+        });
+      });
+    });
+
+    // Realistic Materials
+    const machinedAlloyMat = new THREE.MeshStandardMaterial({
+      color: 0xd0d7e2,
+      metalness: 0.82,
+      roughness: 0.24
+    });
+    const forgedSteelMat = new THREE.MeshStandardMaterial({
+      color: 0x64748b,
+      metalness: 0.85,
+      roughness: 0.34
+    });
+    const darkCrankMat = new THREE.MeshStandardMaterial({
+      color: 0x334155,
+      metalness: 0.78,
+      roughness: 0.4
+    });
+    const bronzeBearingMat = new THREE.MeshStandardMaterial({
+      color: 0xd97706,
+      metalness: 0.76,
+      roughness: 0.28
+    });
+    const springSteelMat = new THREE.MeshStandardMaterial({
+      color: 0x94a3b8,
+      metalness: 0.88,
+      roughness: 0.22
+    });
+    const ceramicMat = new THREE.MeshStandardMaterial({
+      color: 0xf8fafc,
+      metalness: 0.08,
+      roughness: 0.25
+    });
+    const castBlockMat = new THREE.MeshStandardMaterial({
+      color: 0x475569,
+      metalness: 0.45,
+      roughness: 0.65,
+      transparent: true,
+      opacity: 0.28,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+
+    // 1. Central crankcase and four angled cylinder-bank castings
+    const blockGroup = new THREE.Group();
+    scene.add(blockGroup);
+
+    const crankcase = new THREE.Mesh(new THREE.BoxGeometry(3.1, 2.2, 5.2), castBlockMat);
+    crankcase.position.y = -0.25;
+    blockGroup.add(crankcase);
+    [-2.4, -1.2, 0, 1.2, 2.4].forEach((zBulk) => {
+      const bulkhead = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.0, 0.16), castBlockMat);
+      bulkhead.position.set(0, -0.25, zBulk);
+      blockGroup.add(bulkhead);
+    });
+
+    bankAngles.forEach((angle) => {
+      const bankCasting = new THREE.Group();
+      bankCasting.rotation.z = angle;
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(2.75, 0.22, 3.2), castBlockMat);
+      deck.position.y = tdcHeadY - cylHeight;
+      const head = new THREE.Mesh(new THREE.BoxGeometry(2.85, 0.48, 3.3), castBlockMat);
+      head.position.y = tdcHeadY + 0.16;
+      bankCasting.add(deck, head);
+      blockGroup.add(bankCasting);
+    });
+
+    const oilPan = new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.72, 4.7), darkCrankMat);
+    oilPan.position.set(0, -1.55, 0);
+    blockGroup.add(oilPan);
+
+    // 2. Crankshaft with Main Journals, Counterweights, Crankpins & Flywheel
+    const crankGroup = new THREE.Group();
+    scene.add(crankGroup);
+
+    const mainShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 6.8, 32), darkCrankMat);
+    mainShaft.rotation.x = Math.PI / 2;
+    crankGroup.add(mainShaft);
+
+    // Rear flywheel with lightening holes ring
+    const flywheelGroup = new THREE.Group();
+    flywheelGroup.position.z = -3.55;
+    const flywheelDisc = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.55, 0.24, 40), darkCrankMat);
+    flywheelDisc.rotation.x = Math.PI / 2;
+    const flywheelRim = new THREE.Mesh(new THREE.TorusGeometry(1.52, 0.11, 14, 40), forgedSteelMat);
+    flywheelGroup.add(flywheelDisc, flywheelRim);
+    crankGroup.add(flywheelGroup);
+
+    // Front harmonic damper / crank pulley
+    const frontPulley = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.28, 32), forgedSteelMat);
+    frontPulley.rotation.x = Math.PI / 2;
+    frontPulley.position.z = 3.55;
+    crankGroup.add(frontPulley);
+
+    // X-8 intake, exhaust, turbo, cooling, fuel and accessory systems
+    const intakeMat = new THREE.MeshStandardMaterial({ color: 0x2563a6, metalness: 0.52, roughness: 0.32 });
+    const hotPipeMat = new THREE.MeshStandardMaterial({ color: 0x8b5e3c, metalness: 0.68, roughness: 0.42 });
+    const rubberMat = new THREE.MeshStandardMaterial({ color: 0x17212b, metalness: 0.12, roughness: 0.72 });
+    const coolantMat = new THREE.MeshStandardMaterial({ color: 0x22a6a1, metalness: 0.18, roughness: 0.38 });
+    const coreMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.62, roughness: 0.48 });
+    const plasticMat = new THREE.MeshStandardMaterial({
+      color: 0x94a3b8, metalness: 0.12, roughness: 0.38, transparent: true, opacity: 0.62
+    });
+
+    function addTube(parent, points, radius, material, segments) {
+      const curve = new THREE.CatmullRomCurve3(points.map((point) => new THREE.Vector3(point[0], point[1], point[2])));
+      const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, segments || 48, radius, 10, false), material);
+      parent.add(mesh);
+      return mesh;
+    }
+
+    function addHeatExchanger(centerY, height, width, z) {
+      const core = new THREE.Mesh(new THREE.BoxGeometry(width, height, 0.24), coreMat);
+      core.position.set(0, centerY, z);
+      scene.add(core);
+      for (let i = 0; i <= 36; i++) {
+        const fin = new THREE.Mesh(new THREE.BoxGeometry(0.035, height, 0.28), intakeMat);
+        fin.position.set(-width / 2 + i * width / 36, centerY, z + 0.12);
+        scene.add(fin);
+      }
+      const railGeo = new THREE.BoxGeometry(width + 0.12, 0.1, 0.34);
+      [-height / 2, height / 2].forEach((edge) => {
+        const rail = new THREE.Mesh(railGeo, forgedSteelMat);
+        rail.position.set(0, centerY + edge, z + 0.1);
+        scene.add(rail);
+      });
+    }
+    addHeatExchanger(0.25, 3.2, 4.8, 5.25);
+    addHeatExchanger(-1.85, 0.72, 4.2, 5.4);
+
+    bankAngles.forEach((angle, bankIdx) => {
+      const bankSystems = new THREE.Group();
+      bankSystems.rotation.z = angle;
+      scene.add(bankSystems);
+      const bankCylinders = cylinderConfigs.filter((cfg) => cfg.id >= bankIdx * 2 && cfg.id < bankIdx * 2 + 2);
+
+      addTube(bankSystems, [[-1.72, 3.58, -1.3], [-1.72, 3.58, 1.3]], 0.16, intakeMat, 48);
+      addTube(bankSystems, [[1.72, 3.82, -1.3], [1.72, 3.82, 1.3]], 0.15, hotPipeMat, 48);
+      bankCylinders.forEach((cfg) => {
+        addTube(bankSystems, [[-0.68, 4.1, cfg.z], [-1.0, 3.9, cfg.z], [-1.45, 3.62, cfg.z]], 0.095, intakeMat, 24);
+        addTube(bankSystems, [[0.68, 4.1, cfg.z], [1.0, 3.95, cfg.z], [1.45, 3.82, cfg.z]], 0.085, hotPipeMat, 24);
+
+        const fuelInjector = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.045, 0.4, 12), forgedSteelMat);
+        fuelInjector.position.set(-0.78, tdcHeadY + 0.35, cfg.z);
+        bankSystems.add(fuelInjector);
+      });
+
+      const fuelRail = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 2.9, 14), forgedSteelMat);
+      fuelRail.rotation.x = Math.PI / 2;
+      fuelRail.position.set(-0.78, 5.05, 0);
+      bankSystems.add(fuelRail);
+
+      addTube(bankSystems, [[1.72, 3.82, -1.3], [2.1, 3.75, -1.9], [2.55, 3.4, -2.55]], 0.17, hotPipeMat, 28);
+      const turbo = new THREE.Group();
+      turbo.position.set(2.72, 3.35, -2.6);
+      const turbine = new THREE.Mesh(new THREE.SphereGeometry(0.42, 20, 14), hotPipeMat);
+      turbine.scale.set(1.05, 0.9, 0.8);
+      const compressor = new THREE.Mesh(new THREE.SphereGeometry(0.36, 20, 14), machinedAlloyMat);
+      compressor.position.z = 0.58;
+      const turboShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.74, 16), darkCrankMat);
+      turboShaft.rotation.x = Math.PI / 2;
+      turboShaft.position.z = 0.28;
+      turbo.add(turbine, compressor, turboShaft);
+      bankSystems.add(turbo);
+
+      addTube(bankSystems, [[2.85, 3.3, -2.0], [3.25, 2.15, -1.4], [3.25, -0.2, 1.0], [2.8, -2.1, 3.55], [2.2, -2.55, 5.3]], 0.13, rubberMat, 56);
+      addTube(bankSystems, [[-2.2, -2.55, 5.3], [-2.65, -1.65, 3.45], [-2.5, 1.05, 2.2], [-2.15, 3.2, 1.25], [-1.72, 3.58, 0]], 0.13, rubberMat, 56);
+
+      addTube(bankSystems, [[0, 4.55, 1.5], [0, 3.5, 2.45], [0, 1.7, 5.1]], 0.12, coolantMat, 36);
+      addTube(bankSystems, [[0, -1.85, 5.1], [0, -0.8, 3.65], [0, -0.65, 2.45]], 0.13, coolantMat, 36);
+
+      const catalyticConverter = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 1.5, 22), coreMat);
+      catalyticConverter.rotation.x = Math.PI / 2;
+      catalyticConverter.position.set(2.45, -1.15, -4.0);
+      bankSystems.add(catalyticConverter);
+      addTube(bankSystems, [[2.45, -1.15, -4.75], [2.45, -1.15, -5.55], [2.45, -1.15, -6.2]], 0.12, hotPipeMat, 28);
+    });
+
+    const coolantPump = new THREE.Mesh(new THREE.SphereGeometry(0.4, 20, 14), forgedSteelMat);
+    coolantPump.position.set(0, -1.65, 3.5);
+    scene.add(coolantPump);
+    const expansionTank = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.92, 0.82), plasticMat);
+    expansionTank.position.set(-4.2, 2.5, 2.0);
+    scene.add(expansionTank);
+    const tankCap = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.12, 16), darkCrankMat);
+    tankCap.position.set(-4.2, 3.02, 2.0);
+    scene.add(tankCap);
+    addTube(scene, [[-4.2, 2.7, 2.0], [-3.0, 3.25, 2.7], [-1.1, 4.1, 3.5], [0, 4.55, 4.45]], 0.075, rubberMat, 42);
+
+    const oilFilter = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.68, 22), machinedAlloyMat);
+    oilFilter.position.set(2.35, -1.3, 2.3);
+    scene.add(oilFilter);
+
+    // Front accessory drive and serpentine belt
+    function addAccessoryPulley(x, y, radius, material) {
+      const pulley = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 0.16, 28), material);
+      pulley.rotation.x = Math.PI / 2;
+      pulley.position.set(x, y, 3.82);
+      scene.add(pulley);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(radius * 0.86, 0.04, 8, 28), darkCrankMat);
+      rim.position.set(x, y, 3.92);
+      scene.add(rim);
+    }
+    addAccessoryPulley(1.35, 1.2, 0.43, forgedSteelMat);
+    addAccessoryPulley(-1.35, 1.2, 0.38, forgedSteelMat);
+    addAccessoryPulley(-1.3, -0.9, 0.46, darkCrankMat);
+    const beltPoints = [
+      [-1.15, -1.55, 3.92], [-1.8, -0.7, 3.92], [-1.75, 0.75, 3.92],
+      [-1.05, 1.7, 3.92], [0.9, 1.7, 3.92], [1.85, 0.9, 3.92],
+      [1.7, -0.75, 3.92], [0.8, -1.6, 3.92], [0, -1.75, 3.92]
+    ].map((point) => new THREE.Vector3(point[0], point[1], point[2]));
+    const beltCurve = new THREE.CatmullRomCurve3(beltPoints, true, 'centripetal');
+    scene.add(new THREE.Mesh(new THREE.TubeGeometry(beltCurve, 120, 0.06, 8, true), rubberMat));
+
+    // Counterweight arc shape + crankpin for each throw
+    const cwShape = new THREE.Shape();
+    const cwRadius = crankRadius + 0.52;
+    cwShape.absarc(0, 0, cwRadius, Math.PI * 0.18, Math.PI * 0.82, false);
+    cwShape.lineTo(-0.34, 0.15);
+    cwShape.lineTo(0.34, 0.15);
+    cwShape.closePath();
+
+    const cwGeo = new THREE.ExtrudeGeometry(cwShape, {
+      depth: 0.16,
+      bevelEnabled: true,
+      bevelThickness: 0.02,
+      bevelSize: 0.02,
+      bevelSegments: 2
+    });
+    cwGeo.translate(0, 0, -0.08);
+
+    const pinGeo = new THREE.CylinderGeometry(0.19, 0.19, 0.56, 24);
+    pinGeo.rotateX(Math.PI / 2);
+
+    cylinderConfigs.forEach((cfg) => {
+      const throwGroup = new THREE.Group();
+      throwGroup.position.z = cfg.z;
+      throwGroup.rotation.z = -cfg.bankAngle;
+
+      // Counterweights rotated opposite to crankpin (-Y) to balance reciprocating mass
+      const cwFront = new THREE.Mesh(cwGeo, forgedSteelMat);
+      cwFront.rotation.z = Math.PI;
+      cwFront.position.z = 0.25;
+
+      const cwBack = cwFront.clone();
+      cwBack.position.z = -0.25;
+
+      const pin = new THREE.Mesh(pinGeo, bronzeBearingMat);
+      pin.position.set(0, crankRadius, 0);
+
+      throwGroup.add(cwFront, cwBack, pin);
+      crankGroup.add(throwGroup);
+    });
+
+    // 3. Pistons, connecting rods, cylinder liners, valve springs and ignition hardware
+    const ringGeo = new THREE.TorusGeometry(cylRadius - 0.03, 0.022, 10, 36);
+    ringGeo.rotateX(Math.PI / 2);
+    const wristPinGeo = new THREE.CylinderGeometry(0.13, 0.13, cylRadius * 1.45, 20);
+    wristPinGeo.rotateZ(Math.PI / 2);
+
+    // Sculpted connecting rod geometry (big-end boss + tapered beam + small-end eye)
+    const rodShape = new THREE.Shape();
+    const halfRod = conRodLength / 2;
+    rodShape.absarc(0, -halfRod, 0.34, 0, Math.PI * 2, false);
+    const beamShape = new THREE.Shape();
+    beamShape.moveTo(-0.18, -halfRod + 0.2);
+    beamShape.lineTo(0.18, -halfRod + 0.2);
+    beamShape.lineTo(0.11, halfRod - 0.18);
+    beamShape.lineTo(-0.11, halfRod - 0.18);
+    beamShape.closePath();
+
+    const rodBeamGeo = new THREE.ExtrudeGeometry(beamShape, {
+      depth: 0.14,
+      bevelEnabled: true,
+      bevelThickness: 0.02,
+      bevelSize: 0.02,
+      bevelSegments: 2
+    });
+    rodBeamGeo.translate(0, 0, -0.07);
+
+    const bigEndGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.22, 24);
+    bigEndGeo.rotateX(Math.PI / 2);
+    const smallEndGeo = new THREE.CylinderGeometry(0.21, 0.21, 0.2, 20);
+    smallEndGeo.rotateX(Math.PI / 2);
+
+    const linerGeo = new THREE.CylinderGeometry(cylRadius, cylRadius, cylHeight, 32, 1, true);
+    const gasUnitGeo = new THREE.CylinderGeometry(cylRadius - 0.05, cylRadius - 0.05, 1, 32);
+
+    // Helical valve spring curve
+    function createHelicalSpringGeo(radius, height, turns) {
+      const pts = [];
+      const steps = turns * 16;
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const ang = t * turns * Math.PI * 2;
+        pts.push(new THREE.Vector3(Math.cos(ang) * radius, t * height, Math.sin(ang) * radius));
+      }
+      const curve = new THREE.CatmullRomCurve3(pts);
+      return new THREE.TubeGeometry(curve, steps, 0.024, 8, false);
+    }
+
+    const springGeo = createHelicalSpringGeo(0.14, 0.52, 5);
+    const stemGeo = new THREE.CylinderGeometry(0.042, 0.042, 0.85, 12);
+    const valveHeadGeo = new THREE.CylinderGeometry(0.27, 0.21, 0.075, 20);
+    const retainerGeo = new THREE.CylinderGeometry(0.17, 0.17, 0.045, 16);
+
+    function createDomedPistonGroup() {
+      const pg = new THREE.Group();
+      const skirt = new THREE.Mesh(
+        new THREE.CylinderGeometry(cylRadius - 0.04, cylRadius - 0.05, pistonHeight * 0.85, 36),
+        machinedAlloyMat
+      );
+      skirt.position.y = -0.06;
+
+      // Slightly domed crown for realistic combustion chamber contour
+      const crown = new THREE.Mesh(
+        new THREE.SphereGeometry(cylRadius - 0.04, 36, 16, 0, Math.PI * 2, 0, Math.PI * 0.22),
+        machinedAlloyMat
+      );
+      crown.scale.y = 0.35;
+      crown.position.y = pistonHeight * 0.35;
+
+      const wristPin = new THREE.Mesh(wristPinGeo, forgedSteelMat);
+      wristPin.position.y = -0.08;
+
+      pg.add(skirt, crown, wristPin);
+
+      // Two compression rings + one lower oil control ring
+      [0.26, 0.14, 0.02].forEach((yPos, idx) => {
+        const ring = new THREE.Mesh(ringGeo, idx === 2 ? bronzeBearingMat : darkCrankMat);
+        ring.position.y = yPos;
+        pg.add(ring);
+      });
+      return pg;
+    }
+
+    function createConRodAssembly() {
+      const cg = new THREE.Group();
+      const beam = new THREE.Mesh(rodBeamGeo, forgedSteelMat);
+      const bigEnd = new THREE.Mesh(bigEndGeo, bronzeBearingMat);
+      bigEnd.position.y = -halfRod;
+      const smallEnd = new THREE.Mesh(smallEndGeo, forgedSteelMat);
+      smallEnd.position.y = halfRod;
+      cg.add(beam, bigEnd, smallEnd);
+      return cg;
+    }
+
+    function createSpringValveAssembly(bankGroup, localX, zPos) {
+      const vg = new THREE.Group();
+      const stem = new THREE.Mesh(stemGeo, springSteelMat);
+      stem.position.y = 0.42;
+
+      const head = new THREE.Mesh(valveHeadGeo, machinedAlloyMat);
+      const spring = new THREE.Mesh(springGeo, springSteelMat);
+      spring.position.y = 0.12;
+
+      const retainer = new THREE.Mesh(retainerGeo, bronzeBearingMat);
+      retainer.position.y = 0.65;
+
+      vg.add(stem, head, spring, retainer);
+      vg.position.set(localX, tdcHeadY, zPos);
+      bankGroup.add(vg);
+      return { group: vg, spring };
+    }
+
+    function createSparkPlugAssembly(bankGroup, zPos) {
+      const plug = new THREE.Group();
+      const shell = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.3, 6), forgedSteelMat);
+      shell.position.y = 0.12;
+      const insulator = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 0.34, 14), ceramicMat);
+      insulator.position.y = 0.43;
+      const electrode = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.16, 8), bronzeBearingMat);
+      electrode.position.y = -0.09;
+      plug.add(shell, insulator, electrode);
+      plug.position.set(0, tdcHeadY + 0.05, zPos);
+      bankGroup.add(plug);
+    }
+
+    const cylinders = cylinderConfigs.map((cfg) => {
+      const bankGroup = new THREE.Group();
+      bankGroup.rotation.z = cfg.bankAngle;
+      scene.add(bankGroup);
+
+      const pistonGroup = createDomedPistonGroup();
+      pistonGroup.position.z = cfg.z;
+      bankGroup.add(pistonGroup);
+
+      const conRod = createConRodAssembly();
+      conRod.position.z = cfg.z;
+      bankGroup.add(conRod);
+
+      const liner = new THREE.Mesh(linerGeo, castBlockMat);
+      liner.position.set(0, tdcHeadY - cylHeight / 2, cfg.z);
+      bankGroup.add(liner);
+
+      const gasMat = new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.35
+      });
+      const gasMesh = new THREE.Mesh(gasUnitGeo, gasMat);
+      gasMesh.position.z = cfg.z;
+      bankGroup.add(gasMesh);
+
+      const intakeValve = createSpringValveAssembly(bankGroup, -0.45, cfg.z);
+      const exhaustValve = createSpringValveAssembly(bankGroup, 0.45, cfg.z);
+      createSparkPlugAssembly(bankGroup, cfg.z);
+
+      return {
+        cfg,
+        pistonGroup,
+        conRod,
+        gasMesh,
+        gasMat,
+        intakeValve,
+        exhaustValve
+      };
+    });
+
+    // UI Controls & Telemetry
+    let crankAngle = 0;
+    let rpm = 1200;
+    let paused = false;
+    let selectedCylIdx = 0;
+
+    const rpmSlider = document.getElementById('rpm-slider');
+    const opacitySlider = document.getElementById('opacity-slider');
+    const toggleBtn = document.getElementById('toggle-btn');
+    const resetBtn = document.getElementById('reset-btn');
+    const cylTabs = document.querySelectorAll('.cyl-tab');
+
+    rpmSlider.addEventListener('input', (e) => {
+      rpm = Number(e.target.value);
+      document.getElementById('rpm-val').textContent = `${rpm} RPM`;
+    });
+
+    opacitySlider.addEventListener('input', (e) => {
+      const op = Number(e.target.value);
+      castBlockMat.opacity = op;
+      document.getElementById('opacity-val').textContent = `${Math.round(op * 100)}%`;
+    });
+
+    toggleBtn.addEventListener('click', () => {
+      paused = !paused;
+      toggleBtn.textContent = paused ? '▶ RESUME' : 'II PAUSE';
+    });
+
+    resetBtn.addEventListener('click', () => {
+      camera.position.copy(defaultCamPos);
+      controls.target.set(0, 0.6, 0);
+      controls.update();
+    });
+
+    cylTabs.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        selectedCylIdx = Number(btn.dataset.cyl);
+        cylTabs.forEach((b, idx) => {
+          b.classList.toggle('active-tab', idx === selectedCylIdx);
+          b.classList.toggle('secondary', idx !== selectedCylIdx);
+        });
+      });
+    });
+
+    function applyValveAndStroke(deg720, cyl) {
+      let label = '';
+      let colorHex = 0x38bdf8;
+      let cssColor = '#38bdf8';
+      let opacity = 0.3;
+      let intakeLift = 0;
+      let exhaustLift = 0;
+
+      if (deg720 < 180) {
+        label = '1. INTAKE STROKE';
+        colorHex = 0x38bdf8;
+        cssColor = '#38bdf8';
+        opacity = 0.28;
+        intakeLift = Math.sin((deg720 / 180) * Math.PI) * 0.22;
+      } else if (deg720 < 360) {
+        label = '2. COMPRESSION STROKE';
+        colorHex = 0xf59e0b;
+        cssColor = '#f59e0b';
+        opacity = 0.28 + ((deg720 - 180) / 180) * 0.35;
+      } else if (deg720 < 540) {
+        label = '3. POWER STROKE';
+        colorHex = 0xef4444;
+        cssColor = '#ef4444';
+        opacity = Math.max(0.25, 0.75 - ((deg720 - 360) / 180) * 0.5);
+      } else {
+        label = '4. EXHAUST STROKE';
+        colorHex = 0x94a3b8;
+        cssColor = '#94a3b8';
+        opacity = 0.3;
+        exhaustLift = Math.sin(((deg720 - 540) / 180) * Math.PI) * 0.22;
+      }
+
+      cyl.gasMat.color.setHex(colorHex);
+      cyl.gasMat.opacity = opacity;
+
+      cyl.intakeValve.group.position.y = tdcHeadY - intakeLift;
+      cyl.intakeValve.spring.scale.y = Math.max(0.55, 1 - intakeLift * 1.4);
+
+      cyl.exhaustValve.group.position.y = tdcHeadY - exhaustLift;
+      cyl.exhaustValve.spring.scale.y = Math.max(0.55, 1 - exhaustLift * 1.4);
+
+      return {
+        label,
+        cssColor,
+        intakeOpen: intakeLift > 0.02,
+        exhaustOpen: exhaustLift > 0.02
+      };
+    }
+
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      if (!paused) {
+        const omega = (rpm * 2 * Math.PI / 60) * 0.04;
+        crankAngle = (crankAngle + omega * dt) % (4 * Math.PI);
+      }
+
+      crankGroup.rotation.z = -crankAngle;
+
+      let telemetrySnapshot = null;
+
+      cylinders.forEach((cyl, idx) => {
+        const offsetRad = THREE.MathUtils.degToRad(cyl.cfg.phaseOffsetDeg);
+        const localCycleAngle = (crankAngle + offsetRad) % (4 * Math.PI);
+        const deg720 = (localCycleAngle * 180) / Math.PI;
+
+        const pinX = crankRadius * Math.sin(localCycleAngle);
+        const pinY = crankRadius * Math.cos(localCycleAngle);
+        const wristY = pinY + Math.sqrt(conRodLength * conRodLength - pinX * pinX);
+
+        cyl.pistonGroup.position.y = wristY;
+        cyl.conRod.position.set(pinX / 2, (pinY + wristY) / 2, cyl.cfg.z);
+        cyl.conRod.rotation.z = Math.atan2(-pinX, wristY - pinY);
+
+        const pistonTopY = wristY + pistonHeight / 2;
+        const chamberH = Math.max(0.05, tdcHeadY - pistonTopY);
+        cyl.gasMesh.scale.y = chamberH;
+        cyl.gasMesh.position.y = pistonTopY + chamberH / 2;
+
+        const strokeInfo = applyValveAndStroke(deg720, cyl);
+
+        if (idx === selectedCylIdx) {
+          const strokePct = Math.round(
+            ((wristY - (conRodLength - crankRadius)) / (2 * crankRadius)) * 100
+          );
+          telemetrySnapshot = {
+            cfg: cyl.cfg,
+            deg720,
+            strokePct,
+            strokeInfo
+          };
+        }
+      });
+
+      if (telemetrySnapshot) {
+        const { cfg, deg720, strokePct, strokeInfo } = telemetrySnapshot;
+        const strokePill = document.getElementById('stroke-name');
+        strokePill.textContent = strokeInfo.label;
+        strokePill.style.color = strokeInfo.cssColor;
+
+        document.getElementById('bank-val').textContent = `${cfg.bank} · ${cfg.name}`;
+        document.getElementById('angle-val').textContent = `${Math.round(deg720)}°`;
+        const tag = strokePct > 95 ? 'TDC' : strokePct < 5 ? 'BDC' : 'MID';
+        document.getElementById('pos-val').textContent = `${strokePct}% (${tag})`;
+        document.getElementById('valves-val').textContent =
+          `${strokeInfo.intakeOpen ? 'OPEN' : 'CLOSED'} / ${strokeInfo.exhaustOpen ? 'OPEN' : 'CLOSED'}`;
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      const w = window.innerWidth || 1280;
+      const h = window.innerHeight || 720;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    });
+
+    animate();
+  </script>
+</body>
+</html>
